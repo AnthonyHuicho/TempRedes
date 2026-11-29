@@ -21,29 +21,36 @@ EPOCHS = 1
 BATCH_SIZE = 1
 LR = 0.001
 TEST_PER = 0.15
+CLIENTE_TEST = 1
 
-ruta = os.path.join(AQUI, "..", "data", "data.csv")  # funciona desde cualquier carpeta
+
+ruta = os.path.join(AQUI, "..", "data", "synthetic_diabetes_dataset_10000-v2.csv") # funciona desde cualquier carpeta
 data = np.loadtxt(ruta, delimiter=",", skiprows=1, dtype=np.float32)
 
+# Los tres clientes usan la misma semilla para obtener el mismo orden de filas.
 np.random.default_rng(0).shuffle(data)
-X = data[:, :8] 
+
+X = data[:, :8]
 y = data[:, 8].astype(np.int64)
 
+# Las primeras 9000 filas son de entrenamiento. Las últimas 1000 son de prueba.
+n_test = int(len(X) * TEST_PER)
+X_train = X[:-n_test]
+y_train = y[:-n_test]
 
-n_test = int(len(X) * TEST_PER) 
-X_train, y_train = X[:-n_test], y[:-n_test] 
-X_test, y_test = X[-n_test:], y[-n_test:]
+# Calculamos la media y la desviación usando solo datos de entrenamiento.
+media = X_train.mean(axis=0)
+std = X_train.std(axis=0)
+X_train = (X_train - media) / std
 
-media, std = X_train.mean(axis=0), X_train.std(axis=0)
-X_train = (X_train-media) /std
-X_test = (X_test-media) /std
+# Cada cliente selecciona su grupo de 3000 filas según su ID.
+grupos = np.array_split(np.arange(len(X_train)), 3)
+mis_indices = grupos[CLIENT_ID - 1]
 
-partes = np.array_split(np.arange(len(X_train)), 3)[CLIENT_ID - 1]
-X_mio = torch.from_numpy(X_train[partes]) 
-y_mio = torch.from_numpy(y_train[partes])
-X_test, y_test = torch.from_numpy(X_test), torch.from_numpy(y_test)
+X_mio = torch.from_numpy(X_train[mis_indices])
+y_mio = torch.from_numpy(y_train[mis_indices])
 
-loader = DataLoader(TensorDataset(X_mio, y_mio), batch_size=BATCH_SIZE, shuffle=True)
+loader = DataLoader(TensorDataset(X_mio, y_mio),batch_size=BATCH_SIZE,shuffle=True)
 
 
 # aqui comenzamos a setear el modelo
@@ -84,7 +91,29 @@ for epoch in range(1, EPOCHS + 1):
     loss_tr, acc_tr = evaluar(X_mio, y_mio)
     print(f"[Cliente {CLIENT_ID}] Epoca {epoch:2d}/{EPOCHS}  loss={loss_tr:.4f}  acc={acc_tr:.4f}")
 
+if CLIENT_ID == CLIENTE_TEST:
+    X_test = torch.from_numpy((X[-n_test:] - media) / std)
+    y_test = torch.from_numpy(y[-n_test:])
+
+    model.eval()
+    with torch.inference_mode():
+        pred = model(X_test).argmax(dim=1)
+
+    tp = ((pred == 1) & (y_test == 1)).sum().item()
+    fp = ((pred == 1) & (y_test == 0)).sum().item()
+    fn = ((pred == 0) & (y_test == 1)).sum().item()
+
+    accuracy = (pred == y_test).sum().item() / len(y_test)
+    precision = tp / (tp + fp) if tp + fp else 0.0
+    recall = tp / (tp + fn) if tp + fn else 0.0
+    f1 = 2 * tp / (2 * tp + fp + fn) if 2 * tp + fp + fn else 0.0
+
+    print(
+        f"[Cliente {CLIENT_ID}] TEST (n={len(y_test)})  "
+        f"accuracy={accuracy:.4f}  precision={precision:.4f}  "
+        f"recall={recall:.4f}  f1={f1:.4f}"
+    )
 
 #eval final
-loss_te, acc_te = evaluar(X_test, y_test)
-print(f"\n[Cliente {CLIENT_ID}] TEST  loss={loss_te:.4f}  acc={acc_te:.4f}  (n={len(y_test)})")
+#loss_te, acc_te = evaluar(X_test, y_test)
+#print(f"\n[Cliente {CLIENT_ID}] TEST  loss={loss_te:.4f}  acc={acc_te:.4f}  (n={len(y_test)})")
