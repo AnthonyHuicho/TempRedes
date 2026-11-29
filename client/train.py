@@ -24,26 +24,26 @@ TEST_PER = 0.10
 CLIENTE_TEST = 1
 
 
-ruta = os.path.join(AQUI, "..", "data", "synthetic_diabetes_dataset_10000-v2.csv") # funciona desde cualquier carpeta
+ruta = os.path.join(AQUI, "..", "data", "synthetic_diabetes_dataset_10000-v2.csv") 
 data = np.loadtxt(ruta, delimiter=",", skiprows=1, dtype=np.float32)
 
-# Los tres clientes usan la misma semilla para obtener el mismo orden de filas.
+
 np.random.default_rng(0).shuffle(data)
 
 X = data[:, :8]
 y = data[:, 8].astype(np.int64)
 
-# Las primeras 9000 filas son de entrenamiento. Las últimas 1000 son de prueba.
+
 n_test = int(len(X) * TEST_PER)
 X_train = X[:-n_test]
 y_train = y[:-n_test]
 
-# Calculamos la media y la desviación usando solo datos de entrenamiento.
+
 media = X_train.mean(axis=0)
 std = X_train.std(axis=0)
 X_train = (X_train - media) / std
 
-# Cada cliente selecciona su grupo de 3000 filas según su ID.
+
 grupos = np.array_split(np.arange(len(X_train)), 3)
 mis_indices = grupos[CLIENT_ID - 1]
 
@@ -69,6 +69,14 @@ def evaluar(Xe, ye):
         acc = (logits.argmax(dim=1) == ye).float().mean().item()
     return loss, acc
 
+def imprimir_matrices(etapa, matrices, epoch):
+    print(f"\n[Cliente {CLIENT_ID}] Época {epoch} | {etapa}", flush=True)
+    with np.printoptions(threshold=np.inf, precision=6):
+        for i, matriz in enumerate(matrices, start=1):
+            filas, columnas = matriz.shape
+            print(f"Capa {i} ({filas} x {columnas})")
+            print(matriz, flush=True)
+
 
 for epoch in range(1, EPOCHS + 1):
     model.train()
@@ -84,6 +92,7 @@ for epoch in range(1, EPOCHS + 1):
     # 2) abre socket, envia, espera las 4 medias, cierra socket
     medias = tcp.trasladar_matrices(IP, PORT, mats)
     # 3) reemplazar los pesos de la red por las medias
+    imprimir_matrices("Promedios recibidos del servidor", medias, epoch)
     with torch.no_grad():
         for c, M in zip(capas, medias):
             c.weight.copy_(torch.from_numpy(M))

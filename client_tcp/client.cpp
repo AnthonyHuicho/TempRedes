@@ -69,6 +69,7 @@ bool Write(int S, const std::vector<py::array_t<double>> &matrices){
         std::string cab = armarCabecera('M', rows, cols, bytes);
         if (writeExact(S, cab.c_str(), cab.size()) <= 0) return false;
 
+        std::cout << "[Cliente -> Servidor] " << cab << std::endl;  
         if (writeExact(S, (const char *)M.data(), bytes) <= 0) return false;
     }
     return true;
@@ -94,6 +95,9 @@ std::vector<py::array_t<double>> leer_medias(int S){
         int rows = leerCampo(S, 4);
         int cols  = leerCampo(S, 4);
         int payload_len = leerCampo(S, 8);
+
+        std::cout << "[Servidor -> Cliente] "<< armarCabecera(type, rows, cols, payload_len)<< std::endl;
+
 
         if (type == 'E'){
             std::string msg(payload_len, '\0');
