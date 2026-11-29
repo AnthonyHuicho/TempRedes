@@ -20,7 +20,7 @@ PORT = int(sys.argv[3]) if len(sys.argv) > 3 else 45000
 EPOCHS = 1
 BATCH_SIZE = 1
 LR = 0.001
-TEST_PER = 0.15
+TEST_PER = 0.10
 CLIENTE_TEST = 1
 
 
@@ -102,6 +102,7 @@ if CLIENT_ID == CLIENTE_TEST:
     tp = ((pred == 1) & (y_test == 1)).sum().item()
     fp = ((pred == 1) & (y_test == 0)).sum().item()
     fn = ((pred == 0) & (y_test == 1)).sum().item()
+    print(f"Positivos reales={tp + fn}, predichos como positivos={tp + fp}, positivos acertados={tp}")
 
     accuracy = (pred == y_test).sum().item() / len(y_test)
     precision = tp / (tp + fp) if tp + fp else 0.0
